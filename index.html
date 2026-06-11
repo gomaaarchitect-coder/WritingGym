@@ -251,26 +251,30 @@ table.cat-table th { color: var(--text-secondary); font-weight: 600; }
 <script>
 /* Early error trap — if ANY later script fails (even a parse error),
    the cause is shown on screen instead of a silent stuck "Loading…". */
-window.addEventListener('error', function (e) {
+window.__errCount = 0;
+window.__logErr = function (msg) {
   var el = document.getElementById('boot-error');
   if (!el) return;
   el.style.display = 'block';
-  el.textContent = '⚠️ JavaScript error: ' + (e.message || 'unknown') +
-    (e.lineno ? ' (line ' + e.lineno + ')' : '') +
-    (e.target && e.target.src ? ' — failed to load: ' + e.target.src : '');
+  window.__errCount++;
+  var line = document.createElement('div');
+  line.textContent = '⚠️ #' + window.__errCount + ': ' + msg;
+  el.appendChild(line);
+};
+window.addEventListener('error', function (e) {
+  window.__logErr((e.message || 'unknown error') +
+    (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '') +
+    (e.target && e.target.src ? ' — failed to load: ' + e.target.src : ''));
 }, true);
 window.addEventListener('unhandledrejection', function (e) {
-  var el = document.getElementById('boot-error');
-  if (!el) return;
-  el.style.display = 'block';
-  el.textContent = '⚠️ Unhandled error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason);
+  window.__logErr('Unhandled: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
 });
 </script>
 
 <div id="boot-error" role="alert" style="display:none;background:#7f1d1d;color:#fff;padding:12px 20px;font-size:.9rem"></div>
 
 <header class="app-header">
-  <h1 class="app-title">Research Writing <span class="accent">Gym</span> <span class="small muted" style="font-weight:400">v1.1</span></h1>
+  <h1 class="app-title">Research Writing <span class="accent">Gym</span> <span class="small muted" style="font-weight:400">v1.3</span></h1>
   <div class="header-meta">
     <span class="streak-badge" id="streak-badge" aria-label="Current daily streak">🔥 0-day streak</span>
     <span id="sync-status" class="sync-status" aria-live="polite">🔄 Loading…</span>
@@ -1053,8 +1057,10 @@ function renderProgress() {
 }
 
 /* ════════════════ SUPABASE SYNC ════════════════ */
-let supabase = null;
-try { supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (e) { /* placeholder creds */ }
+/* NOTE: must NOT be named "supabase" — the CDN library already declares
+   that global, and redeclaring it is a SyntaxError that kills the script. */
+let db = null;
+try { db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (e) { /* placeholder creds */ }
 
 function showSyncStatus(state, msg = '') {
   const el = document.getElementById('sync-status');
@@ -1066,13 +1072,13 @@ function showSyncStatus(state, msg = '') {
 
 async function loadData() {
   try {
-    if (!supabase || SUPABASE_URL.startsWith('YOUR_')) {
+    if (!db || SUPABASE_URL.startsWith('YOUR_')) {
       const local = localStorage.getItem('gym_state');
       if (local) S = { ...S, ...JSON.parse(local) };
       showSyncStatus('offline');
       return;
     }
-    const { data, error } = await supabase.from(TABLE).select('data').eq('id', 1).single();
+    const { data, error } = await db.from(TABLE).select('data').eq('id', 1).single();
     if (error) { showSyncStatus('error', error.message); return; }
     if (data?.data && Object.keys(data.data).length) S = { ...S, ...data.data };
     showSyncStatus('synced');
@@ -1088,8 +1094,8 @@ function scheduleSave() {
 }
 async function saveData() {
   localStorage.setItem('gym_state', JSON.stringify(S)); // local backup always
-  if (!supabase || SUPABASE_URL.startsWith('YOUR_')) { showSyncStatus('offline'); return; }
-  const { error } = await supabase.from(TABLE).upsert({ id: 1, data: S });
+  if (!db || SUPABASE_URL.startsWith('YOUR_')) { showSyncStatus('offline'); return; }
+  const { error } = await db.from(TABLE).upsert({ id: 1, data: S });
   if (error) showSyncStatus('error', error.message);
   else showSyncStatus('synced');
 }
