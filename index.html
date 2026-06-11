@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+RESEARCH WRITING GYM — Daily training for high-impact journal writing
+Built for Bakr (AASTMT) · GitHub Pages + Supabase · WCAG AA
+═══════════════════════════════════════════════════════════════════
+
+SETUP — DO THIS ONCE IN SUPABASE (SQL Editor):
+
+  CREATE TABLE writing_gym (
+    id INTEGER PRIMARY KEY DEFAULT 1,
+    data JSONB NOT NULL DEFAULT '{}'::jsonb
+  );
+  INSERT INTO writing_gym (id, data) VALUES (1, '{}'::jsonb);
+
+  ALTER TABLE writing_gym ENABLE ROW LEVEL SECURITY;
+
+  CREATE POLICY "allow_anon_all" ON writing_gym
+    FOR ALL TO anon
+    USING (true)
+    WITH CHECK (true);
+
+  GRANT ALL ON writing_gym TO anon;
+  GRANT ALL ON writing_gym TO authenticated;
+
+Then: Project Settings → API → copy Project URL and anon public key
+into SUPABASE_URL / SUPABASE_ANON_KEY below.
+
+DEPLOY:
+  1. Create repo github.com/gomaaarchitect-coder/WritingGym
+  2. Upload this file as index.html to the root
+  3. Settings → Pages → Source: main branch / root
+  4. Live at https://gomaaarchitect-coder.github.io/WritingGym/
+
+CLAUDE API KEY: entered in the Settings tab inside the app.
+It is stored ONLY in this browser (localStorage) — never in Supabase.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Research Writing Gym</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --bg-primary:    #0d1b2a;
+  --bg-secondary:  #1a2a3a;
+  --bg-card:       #1e3044;
+  --accent-cyan:   #00d9ff;
+  --accent-purple: #a78bfa;
+  --text-primary:  #f0f4f8;
+  --text-secondary:#9db5cf;
+  --text-muted:    #7a96b5;
+  --border:        #2a3f55;
+  --error:         #f87171;
+  --success:       #4ade80;
+  --warning:       #fbbf24;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+:focus-visible { outline: 3px solid var(--accent-cyan); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+header.app-header {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 20px;
+  display: flex; flex-wrap: wrap; gap: 10px;
+  align-items: center; justify-content: space-between;
+}
+.app-title { font-size: 1.15rem; font-weight: 700; margin: 0; }
+.app-title .accent { color: var(--accent-cyan); }
+.header-meta { display: flex; gap: 16px; align-items: center; font-size: .9rem; }
+.streak-badge {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 20px; padding: 6px 14px; font-weight: 600;
+}
+.sync-status { font-size: .85rem; color: var(--text-secondary); }
+.sync-error { color: var(--error); }
+.sync-synced { color: var(--success); }
+
+nav.tabs { display: flex; background: var(--bg-secondary); border-bottom: 1px solid var(--border); overflow-x: auto; }
+nav.tabs button {
+  flex: 1; min-width: 100px; min-height: 48px;
+  background: none; border: none; border-bottom: 3px solid transparent;
+  color: var(--text-secondary); font: inherit; font-weight: 600;
+  padding: 12px 8px; cursor: pointer;
+}
+nav.tabs button[aria-selected="true"] {
+  color: var(--accent-cyan); border-bottom-color: var(--accent-cyan);
+}
+nav.tabs button:hover { color: var(--text-primary); }
+
+main { max-width: 860px; margin: 0 auto; padding: 20px 16px 80px; }
+.card {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px; margin-bottom: 16px;
+}
+h2 { font-size: 1.2rem; margin: 0 0 10px; }
+h3 { font-size: 1rem; margin: 16px 0 8px; color: var(--accent-cyan); }
+p.muted, .muted { color: var(--text-secondary); }
+.small { font-size: .85rem; }
+
+button.btn {
+  background: var(--accent-cyan); color: #06222e;
+  border: none; border-radius: 8px;
+  padding: 12px 22px; min-height: 44px;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+button.btn:hover { filter: brightness(1.12); }
+button.btn:disabled { opacity: .45; cursor: not-allowed; }
+button.btn-secondary {
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+button.btn-ghost {
+  background: none; color: var(--accent-cyan);
+  border: 1px solid var(--accent-cyan);
+}
+
+.option-btn {
+  display: block; width: 100%; text-align: left;
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 16px; margin: 8px 0; min-height: 44px;
+  font: inherit; cursor: pointer;
+}
+.option-btn:hover { border-color: var(--accent-cyan); }
+.option-btn.correct { border-color: var(--success); background: rgba(74,222,128,.12); }
+.option-btn.wrong   { border-color: var(--error);   background: rgba(248,113,113,.12); }
+.option-btn:disabled { cursor: default; }
+
+.order-item {
+  display: block; width: 100%; text-align: left;
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 14px; margin: 6px 0; min-height: 44px;
+  font: inherit; cursor: pointer;
+}
+.order-item.picked { opacity: .4; cursor: default; }
+.order-slot {
+  border: 1px dashed var(--border); border-radius: 8px;
+  padding: 8px 12px; margin: 4px 0; min-height: 40px;
+  color: var(--text-secondary);
+}
+
+.source-text {
+  font-family: 'IBM Plex Serif', Georgia, serif;
+  background: var(--bg-secondary); border-left: 3px solid var(--accent-purple);
+  border-radius: 0 8px 8px 0; padding: 14px 16px; margin: 12px 0;
+}
+textarea {
+  width: 100%; min-height: 130px;
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px; font: inherit; font-size: .95rem;
+  resize: vertical;
+}
+input[type="text"], input[type="password"], select {
+  width: 100%; background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px; min-height: 44px; font: inherit;
+}
+label { display: block; font-weight: 600; margin: 14px 0 6px; }
+
+.explain {
+  border-left: 3px solid var(--accent-cyan);
+  background: var(--bg-secondary);
+  border-radius: 0 8px 8px 0;
+  padding: 12px 16px; margin: 12px 0;
+}
+.explain.bad { border-left-color: var(--error); }
+.explain.good { border-left-color: var(--success); }
+
+.feedback-block { margin-top: 14px; }
+.feedback-score { font-size: 1.6rem; font-weight: 700; color: var(--accent-cyan); }
+.issue-tag {
+  display: inline-block; background: var(--bg-secondary);
+  border: 1px solid var(--warning); color: var(--warning);
+  border-radius: 14px; padding: 3px 12px; margin: 3px 4px 3px 0; font-size: .8rem;
+}
+
+.progress-track {
+  background: var(--bg-secondary); border-radius: 8px;
+  height: 14px; overflow: hidden; border: 1px solid var(--border);
+}
+.progress-fill { height: 100%; background: var(--accent-cyan); transition: width .4s; }
+.skill-row { margin: 14px 0; }
+.skill-row .skill-head { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: 4px; }
+
+.drill-progress { display: flex; gap: 6px; margin-bottom: 16px; }
+.drill-dot {
+  flex: 1; height: 8px; border-radius: 4px;
+  background: var(--bg-secondary); border: 1px solid var(--border);
+}
+.drill-dot.done-good { background: var(--success); border-color: var(--success); }
+.drill-dot.done-bad  { background: var(--error); border-color: var(--error); }
+.drill-dot.current   { background: var(--accent-cyan); border-color: var(--accent-cyan); }
+
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.stat-box {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px; text-align: center;
+}
+.stat-box .num { font-size: 1.7rem; font-weight: 700; color: var(--accent-cyan); }
+.stat-box .lbl { font-size: .8rem; color: var(--text-secondary); }
+
+table.cat-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+table.cat-table th, table.cat-table td {
+  text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border);
+}
+table.cat-table th { color: var(--text-secondary); font-weight: 600; }
+
+.spinner {
+  display: inline-block; width: 18px; height: 18px;
+  border: 3px solid var(--border); border-top-color: var(--accent-cyan);
+  border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.hidden { display: none !important; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.tag-skill {
+  display: inline-block; background: var(--bg-secondary);
+  border: 1px solid var(--accent-purple); color: var(--accent-purple);
+  border-radius: 14px; padding: 2px 12px; font-size: .78rem; font-weight: 600;
+}
+.selfscore { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.selfscore button {
+  min-width: 44px; min-height: 44px; border-radius: 8px;
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer;
+}
+.selfscore button:hover { border-color: var(--accent-cyan); }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <h1 class="app-title">Research Writing <span class="accent">Gym</span></h1>
+  <div class="header-meta">
+    <span class="streak-badge" id="streak-badge" aria-label="Current daily streak">🔥 0-day streak</span>
+    <span id="sync-status" class="sync-status" aria-live="polite">🔄 Loading…</span>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Main sections">
+  <button role="tab" id="tab-today" aria-selected="true" aria-controls="panel-today" onclick="switchTab('today')">Today</button>
+  <button role="tab" id="tab-skills" aria-selected="false" aria-controls="panel-skills" onclick="switchTab('skills')">Skills</button>
+  <button role="tab" id="tab-progress" aria-selected="false" aria-controls="panel-progress" onclick="switchTab('progress')">Progress</button>
+  <button role="tab" id="tab-settings" aria-selected="false" aria-controls="panel-settings" onclick="switchTab('settings')">Settings</button>
+</nav>
+
+<main>
+  <div aria-live="polite" aria-atomic="true" id="status-msg" class="small muted"></div>
+
+  <section id="panel-today" role="tabpanel" aria-labelledby="tab-today"></section>
+  <section id="panel-skills" role="tabpanel" aria-labelledby="tab-skills" class="hidden"></section>
+  <section id="panel-progress" role="tabpanel" aria-labelledby="tab-progress" class="hidden"></section>
+
+  <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" class="hidden">
+    <div class="card">
+      <h2>Claude API key</h2>
+      <p class="muted small">Used for AI coaching on open writing drills. Stored only in this browser (localStorage) — never synced to the database. Get a key at console.anthropic.com.</p>
+      <label for="api-key-input">Anthropic API key</label>
+      <input type="password" id="api-key-input" autocomplete="off" placeholder="sk-ant-...">
+      <label for="api-model-select">Model</label>
+      <select id="api-model-select">
+        <option value="claude-sonnet-4-6">Claude Sonnet (best feedback)</option>
+        <option value="claude-haiku-4-5-20251001">Claude Haiku (cheaper, faster)</option>
+      </select>
+      <div class="actions">
+        <button class="btn" onclick="saveApiSettings()">Save key</button>
+        <button class="btn btn-secondary" onclick="testApiKey()">Test key</button>
+      </div>
+      <p id="api-test-result" class="small" aria-live="polite"></p>
+    </div>
+    <div class="card">
+      <h2>Session length</h2>
+      <label for="session-len">Drills per daily session</label>
+      <select id="session-len" onchange="saveSessionLen()">
+        <option value="4">4 (~8 min)</option>
+        <option value="5" selected>5 (~10 min)</option>
+        <option value="7">7 (~15 min)</option>
+      </select>
+    </div>
+    <div class="card">
+      <h2>Data</h2>
+      <p class="muted small">Progress syncs to Supabase automatically. Reset wipes error profile, mastery, and history (not your API key).</p>
+      <button class="btn btn-secondary" onclick="resetProgress()">Reset all progress</button>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ════════════════ CONFIG ════════════════ */
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';           // ← paste Project URL
+const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY'; // ← paste anon public key
+const TABLE = 'writing_gym';
+
+/* Error categories tracked in the profile */
+const CATS = {
+  'articles':       'Articles (a/an/the/∅)',
+  'tense':          'Verb tense by section',
+  'sentence-length':'Overlong sentences',
+  'hedging':        'Hedging calibration',
+  'info-flow':      'Information flow (given→new)',
+  'verb-choice':    'Weak / vague verbs',
+  'move-structure': 'Move structure (CARS, funnel)',
+  'redundancy':     'Redundancy & wordiness'
+};
+
+const SKILLS = {
+  'intro':      { name: 'Introductions (CARS)',            icon: '🏛️' },
+  'gap':        { name: 'Gap statements',                  icon: '🕳️' },
+  'abstract':   { name: 'Abstracts & compression',         icon: '🗜️' },
+  'results':    { name: 'Results: claim–evidence–interpretation', icon: '📊' },
+  'discussion': { name: 'Discussion funnel',               icon: '🔻' },
+  'hedging':    { name: 'Hedging & stance',                icon: '⚖️' },
+  'mechanics':  { name: 'Sentence mechanics',              icon: '🔧' }
+};
+
+/* ════════════════ DRILL BANK ════════════════
+   type 'mc'    = multiple choice, auto-scored
+   type 'order' = reorder scrambled sentences, auto-scored
+   type 'open'  = free writing, scored by Claude API (or self-score vs model answer)
+*/
+const DRILLS = [
+
+/* ───── INTRODUCTIONS (CARS) ───── */
+{ id:'in1', skill:'intro', type:'mc', cats:['move-structure'],
+  q:'A CARS introduction makes three moves in order. Which sequence is correct?',
+  options:[
+    'Establish the territory → Establish the niche (gap) → Occupy the niche (your study)',
+    'State your aim → Review all literature → Justify the method',
+    'Describe the problem → Present results briefly → Promise a discussion',
+    'Cite the most recent papers → Criticize them → Defend your approach'],
+  correct:0,
+  explain:'Move 1 shows the topic matters and what is known. Move 2 opens a gap in that knowledge. Move 3 announces how YOUR study fills it. Reviewers subconsciously look for these three signals — when they are missing or out of order, the introduction "feels weak" even if every sentence is grammatical.' },
+
+{ id:'in2', skill:'intro', type:'mc', cats:['move-structure'],
+  q:'Which sentence is doing CARS Move 2 (establishing the niche)?',
+  options:[
+    'However, the combined effect of courtyard aspect ratio and surface albedo on pedestrian thermal comfort remains unquantified.',
+    'Urban heat islands raise outdoor temperatures in dense city centres.',
+    'This study applies CFD simulation to six courtyard configurations in Cairo.',
+    'Thermal comfort is influenced by air temperature, radiation, humidity, and wind speed.'],
+  correct:0,
+  explain:'"However … remains unquantified" is the classic gap signal: a contrast word plus a knowledge-state verb. Option B and D establish territory (Move 1); option C occupies the niche (Move 3). Train your eye to label every introduction sentence with its move.' },
+
+{ id:'in3', skill:'intro', type:'order', cats:['move-structure','info-flow'],
+  intro:'Reorder these sentences into a correct CARS mini-introduction.',
+  sentences:[
+    'Natural ventilation is a key passive strategy for reducing cooling loads in hot-arid climates.',
+    'Previous studies have quantified its effect in single-zone rooms using wind-tunnel tests and CFD.',
+    'However, little is known about how inter-zonal partition porosity alters airflow distribution in multi-room apartments.',
+    'This paper therefore uses validated CFD simulations to quantify the effect of partition porosity on air change rates in a typical Cairo apartment.'],
+  explain:'Territory (importance) → territory (what is known) → niche ("However, little is known…") → occupation ("This paper therefore…"). Notice how each sentence begins with information linked to the previous one — that is the given→new principle working with the move structure.' },
+
+{ id:'in4', skill:'intro', type:'mc', cats:['tense'],
+  q:'Choose the correct tense pattern for an introduction\'s literature summary:',
+  options:[
+    '"Several studies have examined façade shading (Ahmed 2021; Lin 2023)" — present perfect for the body of work, past simple for a single study\'s action.',
+    'Always past simple: "Several studies examined façade shading."',
+    'Always present simple: "Several studies examine façade shading."',
+    'Future: "Several studies will have examined façade shading."'],
+  correct:0,
+  explain:'Present perfect ("have examined") signals a body of research that is still relevant now — perfect for Move 1. Switch to past simple when reporting what one specific study did ("Lin (2023) measured…"). Mixing these randomly is one of the most common non-native tense errors in introductions.' },
+
+{ id:'in5', skill:'intro', type:'open', cats:['move-structure','info-flow'],
+  task:'Write a 4-sentence CARS mini-introduction for a study on how balcony depth affects daylight availability in residential towers. One sentence per move; Move 1 gets two sentences.',
+  model:'Daylight access is a primary determinant of visual comfort and energy demand in residential buildings. Balconies, while valued for outdoor access, act as fixed horizontal shading that modifies daylight penetration in the rooms behind them. However, the quantitative relationship between balcony depth and interior daylight availability across tower orientations has not been systematically established. This study therefore simulates daylight autonomy for five balcony depths and four orientations in a typical residential tower, deriving design thresholds for daylight-sufficient balcony dimensions.',
+  rubric:'Move 1 establishes importance + what balconies do (2 sentences); Move 2 uses a contrast signal and a knowledge-gap verb; Move 3 states the study action and its contribution; sentences connect given→new; tenses: present/present perfect for territory, present for occupation.' },
+
+/* ───── GAP STATEMENTS ───── */
+{ id:'g1', skill:'gap', type:'mc', cats:['move-structure','verb-choice'],
+  q:'Which gap statement would a reviewer at a high-impact journal find strongest?',
+  options:[
+    'However, no study has coupled transient CFD with measured occupancy schedules to predict overheating risk in naturally ventilated classrooms.',
+    'There are many studies about classrooms but more research is needed.',
+    'Classrooms are an interesting topic that deserves attention.',
+    'Few researchers care about overheating in classrooms.'],
+  correct:0,
+  explain:'A strong gap is SPECIFIC (what exactly is missing), VERIFIABLE (a reviewer can check no such study exists), and CONSEQUENTIAL (it matters for prediction). "More research is needed" is a non-gap — it could end any paper ever written. Option D is an accusation, not a gap.' },
+
+{ id:'g2', skill:'gap', type:'mc', cats:['verb-choice'],
+  q:'Pick the strongest verb phrase to express a knowledge gap:',
+  options:[
+    '…the interaction between WWR and thermal mass remains poorly understood.',
+    '…the interaction between WWR and thermal mass is not very studied.',
+    '…people don\'t know about the interaction between WWR and thermal mass.',
+    '…the interaction between WWR and thermal mass was never thought about.'],
+  correct:0,
+  explain:'Academic English has a fixed inventory of gap verbs: "remains poorly understood / has received little attention / has not been quantified / is yet to be established." Learn them as whole phrases. "Not very studied" and "never thought about" are grammatical-ish but instantly mark the text as non-native.' },
+
+{ id:'g3', skill:'gap', type:'open', cats:['move-structure','verb-choice'],
+  task:'Write a 3-sentence gap statement: (1) what IS known, (2) the specific gap with a contrast signal, (3) why the gap matters. Topic: effect of urban canyon orientation on natural ventilation potential of street-facing apartments.',
+  model:'Extensive research has established how canyon aspect ratio governs wind flow regimes at the urban scale. However, the consequences of canyon orientation for the ventilation potential of individual street-facing apartments — where pressure differentials across the façade drive cross-ventilation — have not been quantified. Without such data, designers cannot assess whether code-mandated operable window areas actually deliver adequate air change in dense urban fabric.',
+  rubric:'Sentence 1: present perfect, states established knowledge specifically. Sentence 2: contrast signal + precise gap + gap verb. Sentence 3: consequence framed for practice or science. No vague phrases like "more research is needed".' },
+
+{ id:'g4', skill:'gap', type:'open', cats:['redundancy','move-structure'],
+  task:'This gap statement is weak. Rewrite it into 2 strong sentences:\n\n"There are a lot of studies in the literature that have been done about green roofs and their thermal performance and benefits, but it seems that there is a lack of enough studies that deal with the case of green roofs in hot and arid climates like Egypt and this is a gap."',
+  model:'The thermal benefits of green roofs are well documented for temperate climates. However, their performance under hot-arid conditions — where irrigation constraints and high solar loads alter the energy balance — remains largely untested, leaving designers in regions such as Egypt without validated performance data.',
+  rubric:'Removes filler ("there are a lot of", "it seems that", "and this is a gap"); replaces vague "lack of enough studies" with a precise gap; adds the mechanism that makes the climate distinct; ends on consequence. Target under 50 words.' },
+
+/* ───── ABSTRACTS & COMPRESSION ───── */
+{ id:'a1', skill:'abstract', type:'mc', cats:['move-structure'],
+  q:'A structured abstract for an empirical paper typically follows which move sequence?',
+  options:[
+    'Background/gap → Aim → Method → Key quantitative results → Implication',
+    'Method → Results → Background → References → Aim',
+    'Aim → Long literature review → Future work',
+    'Results only, since that is what readers want'],
+  correct:0,
+  explain:'Editors triage hundreds of submissions by abstract alone. Each move usually gets 1–2 sentences. The most common failure: spending 60% of the abstract on background and never stating a quantitative result. Your numbers belong in the abstract.' },
+
+{ id:'a2', skill:'abstract', type:'mc', cats:['redundancy','sentence-length'],
+  q:'Which revision best compresses: "It was found from the results of the simulations that were carried out that an increase in the value of the window-to-wall ratio led to a corresponding increase in the level of the cooling demand of the building."?',
+  options:[
+    'Cooling demand rose with window-to-wall ratio.',
+    'The simulations that were performed found increases in WWR cause increases in demand for cooling in the building case.',
+    'It was found that increasing WWR increased cooling demand correspondingly in the simulation results.',
+    'Results show findings about WWR and cooling demand relationships.'],
+  correct:0,
+  explain:'31 words → 7. Cut the throat-clearing ("It was found from the results that…"), cut empty nouns ("the value of", "the level of"), and let the verb carry the meaning ("rose with"). Compression is mostly deletion, not paraphrase.' },
+
+{ id:'a3', skill:'abstract', type:'open', cats:['redundancy','sentence-length','verb-choice'],
+  task:'Compress this 62-word passage to under 35 words without losing technical content:\n\n"In this study, a series of computational fluid dynamics simulations were conducted and carried out in order to investigate and examine the effect of different courtyard proportions on the air flow patterns and also on the distribution of air temperature inside the courtyard space during the hot summer period of the year."',
+  model:'CFD simulations were conducted to examine how courtyard proportions affect summer airflow patterns and air-temperature distribution within the courtyard.',
+  rubric:'Cuts doubled verbs ("investigate and examine", "conducted and carried out"), filler ("In this study", "in order to", "of the year"), and redundant nouns. Keeps all technical content: CFD, courtyard proportions, airflow, temperature distribution, summer. Target ≤35 words, one sentence.' },
+
+{ id:'a4', skill:'abstract', type:'open', cats:['move-structure'],
+  task:'Write a 5-sentence abstract (one per move: gap, aim, method, result, implication) for this fictional study: you simulated 24 façade shading configurations for an office in Alexandria; egg-crate shading at 0.8 depth ratio cut annual cooling demand 23% while keeping daylight autonomy above 55%.',
+  model:'Fixed shading is a primary passive cooling strategy in hot climates, yet the trade-off between cooling savings and daylight availability across shading geometries remains poorly quantified for Mediterranean coastal conditions. This study identifies shading configurations that minimise cooling demand without compromising daylight sufficiency in office buildings in Alexandria, Egypt. Twenty-four combinations of shading type, depth ratio, and orientation were simulated using validated EnergyPlus and Radiance models. Egg-crate shading at a 0.8 depth ratio reduced annual cooling demand by 23% while maintaining spatial daylight autonomy above 55%, outperforming all horizontal and vertical alternatives. These results provide designers with quantified shading thresholds that balance energy and daylight performance in coastal hot climates.',
+  rubric:'Exactly the 5 moves in order; result sentence contains the actual numbers (23%, 55%, 0.8); no citations; no "this paper will"; past tense for method/results, present for gap and implication.' },
+
+/* ───── RESULTS: CLAIM–EVIDENCE–INTERPRETATION ───── */
+{ id:'r1', skill:'results', type:'mc', cats:['move-structure'],
+  q:'Which paragraph opening correctly leads a results paragraph?',
+  options:[
+    'Increasing the aspect ratio consistently reduced peak air temperature (Fig. 4).',
+    'Figure 4 is presented below. It contains the temperature results.',
+    'As mentioned before, many parameters were studied in this research.',
+    'The temperature data will now be described in the following.'],
+  correct:0,
+  explain:'Lead with the CLAIM — the pattern in the data — then point to the figure as evidence. Sentences like "Figure 4 shows the results" waste the most powerful position in the paragraph on something the reader can see for themselves. Claim first, evidence second, interpretation third.' },
+
+{ id:'r2', skill:'results', type:'mc', cats:['tense'],
+  q:'Pick the correct tense usage in a results section:',
+  options:[
+    '"Peak velocity occurred at the windward opening (past — your finding), as Fig. 6 shows (present — the figure exists now)."',
+    'Everything in present: "Peak velocity occurs at the opening, Fig. 6 showed."',
+    'Everything in future: "Peak velocity will occur at the opening."',
+    'Everything in present perfect: "Peak velocity has occurred at the opening."'],
+  correct:0,
+  explain:'Findings are reported in past simple (they happened in your study). References to figures and tables take present simple (the figure shows it now, permanently). This past/present split is the single most reliable tense rule in the results section.' },
+
+{ id:'r3', skill:'results', type:'order', cats:['move-structure','info-flow'],
+  intro:'Reorder into a claim–evidence–interpretation results paragraph.',
+  sentences:[
+    'Deeper courtyards consistently produced lower pedestrian-level air temperatures.',
+    'At an aspect ratio of 3.0, the midday average was 2.4 °C below the shallow-courtyard case (Table 3).',
+    'The difference widened to 3.1 °C at 16:00, when wall shading covered the full courtyard floor.',
+    'This pattern suggests that the cooling benefit derives primarily from radiative shading rather than enhanced airflow.'],
+  explain:'Claim (the pattern) → evidence (the key number) → evidence (the secondary number) → interpretation ("This pattern suggests…"). The interpretation sentence switches from past to present and uses a hedged verb — that is the signal you have moved from data to inference.' },
+
+{ id:'r4', skill:'results', type:'open', cats:['move-structure','verb-choice','tense'],
+  task:'Write a 3-sentence claim–evidence–interpretation paragraph from these raw facts: regression of cooling load on WWR; R² = 0.91; slope = 14.2 kWh/m² per 10% WWR; relationship near-linear from 20–60% WWR.',
+  model:'Cooling load increased almost linearly with window-to-wall ratio across the tested range. Each 10% increase in WWR added 14.2 kWh/m² of annual cooling demand, and the linear model explained 91% of the variance (R² = 0.91) between 20% and 60% WWR. This strong linearity suggests that within this range, designers can treat glazing area as a directly proportional driver of cooling cost.',
+  rubric:'Sentence 1: claim, past tense, no numbers. Sentence 2: numbers as evidence (slope, R², range). Sentence 3: interpretation, present tense, hedged ("suggests"), framed for the reader\'s use. No "It can be seen that".' },
+
+/* ───── DISCUSSION FUNNEL ───── */
+{ id:'d1', skill:'discussion', type:'mc', cats:['move-structure'],
+  q:'The discussion "funnel" moves from narrow to broad. Which order is correct?',
+  options:[
+    'Restate key finding → compare with prior studies → explain mechanism → state implications → acknowledge limitations',
+    'Limitations → new results not shown before → broad claims about the field',
+    'Repeat the entire results section → add citations → end abruptly',
+    'Broad claims about sustainability → narrow finding → methods recap'],
+  correct:0,
+  explain:'Open narrow (your finding), then progressively widen: agreement/conflict with literature, the physical mechanism behind it, what it means for practice or theory, and what bounds it (limitations). Discussions that merely repeat results are the most common reviewer complaint after weak gaps.' },
+
+{ id:'d2', skill:'discussion', type:'mc', cats:['move-structure','hedging'],
+  q:'Your CFD result conflicts with a published wind-tunnel study. The best discussion move:',
+  options:[
+    'Acknowledge the conflict and propose a specific reason: "Unlike Chen (2022), we observed detachment at AR > 2; this divergence likely reflects their smooth-wall assumption, whereas our model included balcony roughness."',
+    'Omit the conflicting study so reviewers do not notice.',
+    'State that the previous study was simply wrong.',
+    'Mention both results without comment and move on.'],
+  correct:0,
+  explain:'Conflicts are opportunities, not threats — they show your study adds something. The move is: name the difference precisely, then offer a mechanistic explanation with appropriate hedging ("likely reflects"). Hiding a well-known conflicting study is far more dangerous; reviewers usually know the literature.' },
+
+{ id:'d3', skill:'discussion', type:'open', cats:['move-structure','hedging'],
+  task:'Write a 2-sentence limitation statement for a steady-state CFD study of courtyard ventilation that ignored transient gusts and used a single summer design day. Do not undermine the study; bound it.',
+  model:'The steady-state RANS approach captures time-averaged flow patterns but not transient gust effects, which may episodically enhance ventilation beyond the rates reported here. Likewise, results derive from a single peak-summer design day, so the derived thresholds should be read as conservative estimates for the most demanding conditions rather than annual averages.',
+  rubric:'Names each limitation precisely; states the direction of its effect (conservative vs optimistic); reframes the bound as a property of the results, not an apology; no "unfortunately", no "this is a major weakness".' },
+
+/* ───── HEDGING & STANCE ───── */
+{ id:'h1', skill:'hedging', type:'mc', cats:['hedging'],
+  q:'Your regression shows R²=0.91 on simulated (not measured) data. Which claim is calibrated correctly?',
+  options:[
+    'These results indicate a strong linear relationship between WWR and cooling load under the modelled conditions.',
+    'These results prove that WWR controls cooling load in all buildings.',
+    'These results might possibly perhaps suggest there could be some kind of relationship.',
+    'It is an undeniable fact that windows cause cooling load.'],
+  correct:0,
+  explain:'Calibration means matching claim strength to evidence strength. "Prove… in all buildings" overclaims from one simulation. Triple-hedging ("might possibly perhaps") underclaims and reads as insecurity. "Indicate… under the modelled conditions" claims exactly what the evidence supports — note the scope limiter doing quiet work.' },
+
+{ id:'h2', skill:'hedging', type:'mc', cats:['hedging','verb-choice'],
+  q:'Rank-appropriate verb: a single case-study measurement ______ that night flushing reduces peak temperature.',
+  options:['suggests','demonstrates conclusively','proves','establishes definitively'],
+  correct:0,
+  explain:'One case study can suggest; a systematic multi-case comparison can indicate or show; only converging evidence across methods can demonstrate. Building a personal ladder of reporting verbs — suggest < indicate < show < demonstrate — and choosing the rung that matches your evidence is the fastest single upgrade to reviewer trust.' },
+
+{ id:'h3', skill:'hedging', type:'mc', cats:['hedging'],
+  q:'Which sentence hedges the MECHANISM but not the FINDING — usually the right pattern?',
+  options:[
+    'Aspect ratio strongly affected courtyard temperature (p < 0.001); this effect most likely operates through extended wall shading.',
+    'Aspect ratio possibly maybe affected temperature; shading definitely causes this.',
+    'Aspect ratio might have had some effect; the cause might be something.',
+    'Aspect ratio affected temperature, and shading is proven to be the cause.'],
+  correct:0,
+  explain:'Your measured finding deserves a confident verb — you have the data. Your explanation of WHY is an inference, so it takes the hedge ("most likely operates"). Non-native writers often invert this: hedging solid data while asserting speculative mechanisms. Hedge the inference, not the observation.' },
+
+{ id:'h4', skill:'hedging', type:'open', cats:['hedging'],
+  task:'Rewrite with calibrated hedging — finding is from simulations of ONE building type:\n\n"The results prove that external shading is always better than internal shading and all architects must use external shading in all hot climate buildings."',
+  model:'Within the simulated office configuration, external shading consistently outperformed internal shading across all tested orientations. These results suggest that external devices should be the default starting point for shading design in comparable hot-climate office buildings, although verification across other building types is needed before generalising.',
+  rubric:'Replaces "prove/always/all/must" with scoped, calibrated language; keeps the finding assertive where data supports it ("consistently outperformed"); hedges the generalisation; adds scope limiters (building type, climate).' },
+
+/* ───── SENTENCE MECHANICS ───── */
+{ id:'m1', skill:'mechanics', type:'mc', cats:['articles'],
+  q:'Choose the correct articles: "___ CFD model was validated against ___ experimental data published by Karava et al.; ___ validated model was then used for ___ parametric runs."',
+  options:[
+    'A …(no article)… The … the',
+    'The … the … A … a',
+    'A … a … A … the',
+    '(no article)… the … A …(no article)'],
+  correct:0,
+  explain:'First mention of a countable noun → "a" ("A CFD model"). "Experimental data" is non-count generic → no article. Second mention of the now-known model → "the". "The parametric runs" — specific runs of this study. The first-mention/second-mention rule resolves most article decisions in methods sections.' },
+
+{ id:'m2', skill:'mechanics', type:'mc', cats:['articles'],
+  q:'Which is correct in academic prose?',
+  options:[
+    'Thermal comfort depends on air velocity. / The thermal comfort of the occupants in Zone 2 improved.',
+    'The thermal comfort depends on the air velocity, always with "the".',
+    'A thermal comfort depends on an air velocity.',
+    'Thermal comfort of occupants in the Zone 2 improved.'],
+  correct:0,
+  explain:'Abstract non-count concepts used generically take NO article ("thermal comfort depends…"). The same noun takes "the" once it is made specific by a modifier ("the thermal comfort of the occupants in Zone 2"). Generic = bare; specified = the.' },
+
+{ id:'m3', skill:'mechanics', type:'mc', cats:['sentence-length','info-flow'],
+  q:'This 58-word sentence needs splitting. Where is the best split point?\n"The simulation results, which were obtained after running the model for all twelve configurations that were defined in the parametric study described in Section 3, showed that increasing the courtyard depth beyond a ratio of 2.5 produced no additional cooling benefit, which means designers can limit excavation costs."',
+  options:[
+    'Split at the finding/implication boundary: one sentence for what results showed, a second beginning "This plateau means designers can…"',
+    'No split needed; long sentences sound more academic.',
+    'Split after every comma to make six sentences.',
+    'Delete the numbers to shorten it.'],
+  correct:0,
+  explain:'One sentence, one job. The natural seam is between FINDING and IMPLICATION. Also prune the front-loaded relative clauses ("which were obtained after running…") — readers hold their breath until the verb. Aim for an average of 20–25 words with deliberate variation.' },
+
+{ id:'m4', skill:'mechanics', type:'mc', cats:['info-flow'],
+  q:'Which second sentence has correct given→new information flow?\nFirst sentence: "The model was validated against wind-tunnel measurements."',
+  options:[
+    'These measurements covered five wind directions at 15° intervals.',
+    'Five wind directions at 15° intervals were what the wind-tunnel measurements covered.',
+    'At 15° intervals, regarding directions of wind, five were covered.',
+    'It should be noted that there were five directions.'],
+  correct:0,
+  explain:'Start sentences with what the reader already knows ("These measurements" — just mentioned), end with what is new (five directions). When every sentence opens with old information and closes with new, prose feels effortless to read — this is the hidden mechanics behind "flow".' },
+
+{ id:'m5', skill:'mechanics', type:'mc', cats:['verb-choice','redundancy'],
+  q:'Replace the weak verb phrase: "The shading device made a reduction in the solar gains."',
+  options:[
+    'The shading device reduced solar gains.',
+    'The shading device did a reduction of the solar gains.',
+    'A reduction in the solar gains was made by the shading device.',
+    'The shading device was responsible for the making of reductions.'],
+  correct:0,
+  explain:'"Made a reduction" buries the action in a noun (nominalization) and props it up with an empty verb. Recover the verb: reduce, increase, improve, cause. Hunt for "made/performed/carried out + noun" patterns — each one hides a stronger verb.' },
+
+{ id:'m6', skill:'mechanics', type:'open', cats:['sentence-length','redundancy','verb-choice'],
+  task:'Rewrite as two clear sentences (≤22 words each):\n\n"Due to the fact that the measurement sensors that were installed on the roof of the building were exposed to direct solar radiation during the period of the afternoon, it was necessary for the data that was collected to be subjected to a process of correction."',
+  model:'The roof-mounted sensors were exposed to direct solar radiation during the afternoon. The collected data therefore required correction.',
+  rubric:'Cuts "due to the fact that", "the period of", "subjected to a process of"; converts relative clauses to premodifiers ("roof-mounted sensors"); active, direct verbs; two sentences, each ≤22 words; logical connector ("therefore") preserved.' },
+
+{ id:'m7', skill:'mechanics', type:'open', cats:['articles','tense'],
+  task:'Correct all article and tense errors (there are at least 5):\n\n"In the present study, simulation model is developed in the ANSYS Fluent. The model have been validated against experiment data from the literature. After the validation, model used to test effect of the different opening sizes on a ventilation performance."',
+  model:'In the present study, a simulation model was developed in ANSYS Fluent. The model was validated against experimental data from the literature. After validation, the model was used to test the effect of different opening sizes on ventilation performance.',
+  rubric:'"a simulation model" (first mention); "ANSYS Fluent" no article (proper name); past simple throughout methods ("was developed", "was validated", "was used"); "experimental data" (adjective form); "the model" second mention; "ventilation performance" no article (non-count generic).' }
+];
+
+/* ════════════════ ENGINE ════════════════ */
+let S = {
+  profile: {},      // cat -> {seen, missed}
+  skills: {},       // skill -> {attempts, correct}
+  drillStats: {},   // drillId -> {attempts, lastScore, lastDate}
+  history: [],      // {date, drills, avgScore}
+  streak: 0,
+  lastDay: null,
+  sessionLen: 5
+};
+let session = null; // {drills:[], idx, scores:[], skillFilter}
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function catMissRate(cat) {
+  const p = S.profile[cat];
+  if (!p || p.seen < 2) return 0.5; // unknown = medium priority
+  return p.missed / p.seen;
+}
+function skillAccuracy(sk) {
+  const s = S.skills[sk];
+  if (!s || s.attempts === 0) return 0;
+  return s.correct / s.attempts;
+}
+function skillMastery(sk) {
+  const s = S.skills[sk] || { attempts: 0, correct: 0 };
+  // mastery needs both accuracy and volume: caps at 8 attempts
+  const volume = Math.min(s.attempts / 8, 1);
+  return Math.round(skillAccuracy(sk) * volume * 100);
+}
+
+function drillWeight(d) {
+  let w = 1;
+  for (const c of (d.cats || [])) w += catMissRate(c) * 3;        // weak categories surface more
+  w += (1 - skillAccuracy(d.skill)) * 2;                          // weak skills surface more
+  const st = S.drillStats[d.id];
+  if (!st) w += 2;                                                // never seen → priority
+  else {
+    const days = (Date.now() - new Date(st.lastDate)) / 864e5;
+    w += Math.min(days / 7, 2);                                   // spaced repetition: resurfaces over time
+    if (st.lastScore <= 2) w += 2;                                // failed last time → soon
+    if (st.lastScore >= 4 && days < 3) w *= 0.15;                 // recently mastered → fade
+  }
+  return w;
+}
+
+function buildSession(skillFilter = null) {
+  let pool = skillFilter ? DRILLS.filter(d => d.skill === skillFilter) : DRILLS.slice();
+  const n = Math.min(S.sessionLen, pool.length);
+  const picked = [];
+  let openCount = 0;
+  const maxOpen = 2;
+  while (picked.length < n && pool.length) {
+    const weights = pool.map(d => (d.type === 'open' && openCount >= maxOpen) ? 0.01 : drillWeight(d));
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    let i = 0;
+    while (r > weights[i]) { r -= weights[i]; i++; }
+    const d = pool.splice(i, 1)[0];
+    if (d.type === 'open') openCount++;
+    picked.push(d);
+  }
+  // auto drills first, open writing last (warm up → produce)
+  picked.sort((a, b) => (a.type === 'open') - (b.type === 'open'));
+  return picked;
+}
+
+function startSession(skillFilter = null) {
+  session = { drills: buildSession(skillFilter), idx: 0, scores: [], skillFilter };
+  renderToday();
+}
+
+function recordResult(drill, score, missedCats = []) {
+  for (const c of (drill.cats || [])) {
+    S.profile[c] = S.profile[c] || { seen: 0, missed: 0 };
+    S.profile[c].seen++;
+    if (score <= 2 || missedCats.includes(c)) S.profile[c].missed++;
+  }
+  // AI feedback can flag categories beyond the drill's own tags
+  for (const c of missedCats) {
+    if (!CATS[c] || (drill.cats || []).includes(c)) continue;
+    S.profile[c] = S.profile[c] || { seen: 0, missed: 0 };
+    S.profile[c].seen++; S.profile[c].missed++;
+  }
+  S.skills[drill.skill] = S.skills[drill.skill] || { attempts: 0, correct: 0 };
+  S.skills[drill.skill].attempts++;
+  if (score >= 4) S.skills[drill.skill].correct++;
+  S.drillStats[drill.id] = { attempts: (S.drillStats[drill.id]?.attempts || 0) + 1, lastScore: score, lastDate: todayStr() };
+  session.scores.push(score);
+  scheduleSave();
+}
+
+function finishSession() {
+  const avg = session.scores.length ? session.scores.reduce((a, b) => a + b, 0) / session.scores.length : 0;
+  const today = todayStr();
+  if (S.lastDay !== today) {
+    const yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    S.streak = (S.lastDay === yest) ? S.streak + 1 : 1;
+    S.lastDay = today;
+  }
+  S.history.push({ date: today, drills: session.scores.length, avgScore: Math.round(avg * 10) / 10 });
+  if (S.history.length > 365) S.history = S.history.slice(-365);
+  scheduleSave();
+  updateStreakBadge();
+  const panel = document.getElementById('panel-today');
+  panel.innerHTML = `
+    <div class="card" role="status">
+      <h2>Session complete 🎉</h2>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="num">${session.scores.length}</div><div class="lbl">drills done</div></div>
+        <div class="stat-box"><div class="num">${(Math.round(avg * 10) / 10).toFixed(1)}/5</div><div class="lbl">average score</div></div>
+        <div class="stat-box"><div class="num">🔥 ${S.streak}</div><div class="lbl">day streak</div></div>
+      </div>
+      <div class="actions">
+        <button class="btn" onclick="startSession()">Another session</button>
+        <button class="btn btn-secondary" onclick="session=null;switchTab('progress')">View progress</button>
+      </div>
+    </div>`;
+  session = null;
+}
+
+/* ───── RENDERING ───── */
+function switchTab(name) {
+  for (const t of ['today', 'skills', 'progress', 'settings']) {
+    document.getElementById('tab-' + t).setAttribute('aria-selected', String(t === name));
+    document.getElementById('panel-' + t).classList.toggle('hidden', t !== name);
+  }
+  if (name === 'today') renderToday();
+  if (name === 'skills') renderSkills();
+  if (name === 'progress') renderProgress();
+}
+
+function updateStreakBadge() {
+  const today = todayStr();
+  const yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  if (S.lastDay !== today && S.lastDay !== yest) S.streak = 0; // streak broken
+  document.getElementById('streak-badge').textContent = `🔥 ${S.streak}-day streak`;
+}
+
+function renderToday() {
+  const panel = document.getElementById('panel-today');
+  if (!session) {
+    const doneToday = S.lastDay === todayStr();
+    const weakest = Object.keys(CATS)
+      .filter(c => S.profile[c] && S.profile[c].seen >= 3)
+      .sort((a, b) => catMissRate(b) - catMissRate(a)).slice(0, 2);
+    panel.innerHTML = `
+      <div class="card">
+        <h2>${doneToday ? 'Today’s session is done — extra reps are optional' : 'Your daily session'}</h2>
+        <p class="muted">${S.sessionLen} drills, ~10 minutes. The mix targets your current weak spots${weakest.length ? ': <strong>' + weakest.map(c => esc(CATS[c])).join('</strong> and <strong>') + '</strong>' : ' (calibrating — first sessions sample everything)'}.</p>
+        <div class="actions"><button class="btn" onclick="startSession()">Start session</button></div>
+      </div>`;
+    return;
+  }
+  const d = session.drills[session.idx];
+  const dots = session.drills.map((_, i) => {
+    if (i < session.idx) return `<div class="drill-dot ${session.scores[i] >= 4 ? 'done-good' : 'done-bad'}"></div>`;
+    if (i === session.idx) return '<div class="drill-dot current"></div>';
+    return '<div class="drill-dot"></div>';
+  }).join('');
+  let body = '';
+  if (d.type === 'mc') body = renderMC(d);
+  else if (d.type === 'order') body = renderOrder(d);
+  else body = renderOpen(d);
+  panel.innerHTML = `
+    <div class="drill-progress" aria-label="Drill ${session.idx + 1} of ${session.drills.length}">${dots}</div>
+    <div class="card">
+      <span class="tag-skill">${SKILLS[d.skill].icon} ${esc(SKILLS[d.skill].name)}</span>
+      ${body}
+    </div>`;
+  if (d.type === 'order') initOrder(d);
+}
+
+function nextDrill() {
+  session.idx++;
+  if (session.idx >= session.drills.length) finishSession();
+  else renderToday();
+}
+
+/* ── multiple choice ── */
+function renderMC(d) {
+  const opts = d.options.map((o, i) =>
+    `<button class="option-btn" id="opt-${i}" onclick="answerMC(${i})">${esc(o)}</button>`).join('');
+  return `<h2 style="font-size:1.05rem;white-space:pre-line">${esc(d.q)}</h2>${opts}
+    <div id="mc-explain"></div><div class="actions hidden" id="mc-next"><button class="btn" onclick="nextDrill()">Next →</button></div>`;
+}
+function answerMC(i) {
+  const d = session.drills[session.idx];
+  d.options.forEach((_, j) => {
+    const b = document.getElementById('opt-' + j);
+    b.disabled = true;
+    if (j === d.correct) b.classList.add('correct');
+    else if (j === i) b.classList.add('wrong');
+  });
+  const ok = i === d.correct;
+  document.getElementById('mc-explain').innerHTML =
+    `<div class="explain ${ok ? 'good' : 'bad'}"><strong>${ok ? '✅ Correct.' : '❌ Not quite.'}</strong> ${esc(d.explain)}</div>`;
+  document.getElementById('mc-next').classList.remove('hidden');
+  recordResult(d, ok ? 5 : 1);
+}
+
+/* ── sentence reordering ── */
+let orderState = null;
+function renderOrder(d) {
+  return `<h2 style="font-size:1.05rem">${esc(d.intro)}</h2>
+    <p class="muted small">Click the sentences in the order they should appear.</p>
+    <div id="order-slots" aria-live="polite"></div>
+    <div id="order-pool"></div>
+    <div id="order-explain"></div>
+    <div class="actions hidden" id="order-next"><button class="btn" onclick="nextDrill()">Next →</button></div>`;
+}
+function initOrder(d) {
+  const idxs = d.sentences.map((_, i) => i);
+  for (let i = idxs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idxs[i], idxs[j]] = [idxs[j], idxs[i]]; }
+  // ensure not pre-solved
+  if (idxs.every((v, i) => v === i)) idxs.reverse();
+  orderState = { shuffled: idxs, picked: [] };
+  drawOrder(d);
+}
+function drawOrder(d) {
+  document.getElementById('order-slots').innerHTML = d.sentences.map((_, i) =>
+    `<div class="order-slot">${i + 1}. ${orderState.picked[i] !== undefined ? esc(d.sentences[orderState.picked[i]]) : '…'}</div>`).join('');
+  document.getElementById('order-pool').innerHTML = orderState.shuffled.map(si =>
+    `<button class="order-item ${orderState.picked.includes(si) ? 'picked' : ''}" ${orderState.picked.includes(si) ? 'disabled' : ''} onclick="pickOrder(${si})">${esc(d.sentences[si])}</button>`).join('');
+}
+function pickOrder(si) {
+  const d = session.drills[session.idx];
+  orderState.picked.push(si);
+  drawOrder(d);
+  if (orderState.picked.length === d.sentences.length) {
+    const correct = orderState.picked.every((v, i) => v === i);
+    document.getElementById('order-explain').innerHTML =
+      `<div class="explain ${correct ? 'good' : 'bad'}"><strong>${correct ? '✅ Correct order.' : '❌ Order was: ' + d.sentences.map((_, i) => i + 1).join('→') + ' as listed below.'}</strong> ${esc(d.explain)}${correct ? '' : '<br><br>' + d.sentences.map((s, i) => `<strong>${i + 1}.</strong> ${esc(s)}`).join('<br>')}</div>`;
+    document.getElementById('order-next').classList.remove('hidden');
+    recordResult(d, correct ? 5 : 1);
+  }
+}
+
+/* ── open writing ── */
+function renderOpen(d) {
+  const hasKey = !!localStorage.getItem('anthropic_key');
+  return `<h2 style="font-size:1.05rem">Writing drill</h2>
+    <div class="source-text" style="white-space:pre-line">${esc(d.task)}</div>
+    <label for="open-answer">Your answer</label>
+    <textarea id="open-answer" spellcheck="true"></textarea>
+    <div class="actions">
+      ${hasKey
+        ? '<button class="btn" id="ai-btn" onclick="getAIFeedback()">Get AI coaching</button>'
+        : '<button class="btn btn-secondary" onclick="switchTab(\'settings\')">Add API key for AI coaching</button>'}
+      <button class="btn btn-ghost" onclick="showModel()">Compare with model answer</button>
+    </div>
+    <div id="open-feedback" class="feedback-block" aria-live="polite"></div>
+    <div class="actions hidden" id="open-next"><button class="btn" onclick="nextDrill()">Next →</button></div>`;
+}
+function showModel() {
+  const d = session.drills[session.idx];
+  document.getElementById('open-feedback').innerHTML = `
+    <div class="explain good"><strong>Model answer:</strong><br>${esc(d.model)}</div>
+    <div class="explain"><strong>What it must do:</strong> ${esc(d.rubric)}</div>
+    <p><strong>Score yourself honestly against the rubric:</strong></p>
+    <div class="selfscore" role="group" aria-label="Self score from 1 to 5">
+      ${[1, 2, 3, 4, 5].map(n => `<button onclick="selfScore(${n})" aria-label="Score ${n} of 5">${n}</button>`).join('')}
+    </div>`;
+}
+function selfScore(n) {
+  const d = session.drills[session.idx];
+  recordResult(d, n);
+  document.getElementById('open-feedback').insertAdjacentHTML('beforeend',
+    `<p class="muted small">Recorded ${n}/5.</p>`);
+  document.getElementById('open-next').classList.remove('hidden');
+}
+
+/* ════════════════ CLAUDE API FEEDBACK ════════════════ */
+async function callClaude(system, userMsg, maxTokens = 1200) {
+  const key = localStorage.getItem('anthropic_key');
+  if (!key) throw new Error('No API key saved (Settings tab).');
+  const model = localStorage.getItem('anthropic_model') || 'claude-sonnet-4-6';
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: userMsg }] })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || `API error ${res.status}`);
+  }
+  const data = await res.json();
+  return data.content.map(b => b.text || '').join('');
+}
+
+const COACH_SYSTEM = `You are an academic writing coach for a non-native English-speaking architecture/building-science researcher targeting high-impact journals. Coach by explanation, not just correction: every issue must teach the underlying principle so the writer needs less help over time.
+
+Score strictly to high-impact journal standards: 5 = publishable as-is, 4 = minor polish, 3 = competent but flawed, 2 = significant rework, 1 = does not achieve the task.
+
+Respond with ONLY valid JSON (no markdown fences):
+{
+ "score": <1-5>,
+ "strengths": "<one sentence on what works>",
+ "issues": [{"category": "<one of: articles|tense|sentence-length|hedging|info-flow|verb-choice|move-structure|redundancy>", "explanation": "<the error, why it matters to reviewers, and the principle to remember>"}],
+ "improved_version": "<the writer's own text, minimally edited to fix the issues — keep their ideas and voice>",
+ "coaching": "<one specific habit to practice next, one sentence>"
+}`;
+
+async function getAIFeedback() {
+  const d = session.drills[session.idx];
+  const answer = document.getElementById('open-answer').value.trim();
+  const out = document.getElementById('open-feedback');
+  if (answer.length < 15) { out.innerHTML = '<div class="explain bad">Write your attempt first — at least a sentence or two.</div>'; return; }
+  const btn = document.getElementById('ai-btn');
+  btn.disabled = true;
+  out.innerHTML = '<p><span class="spinner" role="status" aria-label="Getting feedback"></span> Claude is reviewing your writing…</p>';
+  try {
+    const raw = await callClaude(COACH_SYSTEM,
+      `TASK GIVEN TO WRITER:\n${d.task}\n\nRUBRIC:\n${d.rubric}\n\nMODEL ANSWER (for your reference):\n${d.model}\n\nWRITER'S ATTEMPT:\n${answer}`);
+    const fb = JSON.parse(raw.replace(/^```json?\s*|\s*```$/g, ''));
+    const score = Math.max(1, Math.min(5, Math.round(fb.score)));
+    const missedCats = (fb.issues || []).map(i => i.category).filter(c => CATS[c]);
+    out.innerHTML = `
+      <p><span class="feedback-score">${score}/5</span> <span class="muted">· journal standard</span></p>
+      <div class="explain good"><strong>Working well:</strong> ${esc(fb.strengths || '')}</div>
+      ${(fb.issues || []).map(i => `<div class="explain bad"><span class="issue-tag">${esc(CATS[i.category] || i.category)}</span><br>${esc(i.explanation)}</div>`).join('')}
+      <div class="explain"><strong>Your text, improved:</strong><br><em>${esc(fb.improved_version || '')}</em></div>
+      <div class="explain good"><strong>Practice next:</strong> ${esc(fb.coaching || '')}</div>
+      <details style="margin-top:10px"><summary class="muted small" style="cursor:pointer">Show model answer</summary>
+        <div class="explain" style="margin-top:8px">${esc(d.model)}</div></details>`;
+    recordResult(d, score, missedCats);
+    document.getElementById('open-next').classList.remove('hidden');
+  } catch (e) {
+    out.innerHTML = `<div class="explain bad">⚠️ ${esc(e.message)} — you can still use "Compare with model answer" and self-score.</div>`;
+    btn.disabled = false;
+  }
+}
+
+/* ════════════════ SETTINGS ════════════════ */
+function saveApiSettings() {
+  const key = document.getElementById('api-key-input').value.trim();
+  if (key) localStorage.setItem('anthropic_key', key);
+  localStorage.setItem('anthropic_model', document.getElementById('api-model-select').value);
+  announce('API settings saved (this browser only).');
+}
+async function testApiKey() {
+  saveApiSettings();
+  const el = document.getElementById('api-test-result');
+  el.textContent = 'Testing…';
+  try {
+    await callClaude('Reply with the single word OK.', 'ping', 10);
+    el.textContent = '✅ Key works.';
+  } catch (e) { el.textContent = '⚠️ ' + e.message; }
+}
+function saveSessionLen() {
+  S.sessionLen = parseInt(document.getElementById('session-len').value, 10);
+  scheduleSave();
+}
+function resetProgress() {
+  if (!confirm('Reset all progress? This wipes your error profile, mastery, streak, and history.')) return;
+  S = { profile: {}, skills: {}, drillStats: {}, history: [], streak: 0, lastDay: null, sessionLen: S.sessionLen };
+  scheduleSave(); updateStreakBadge(); renderToday();
+  announce('Progress reset.');
+}
+function announce(msg) {
+  document.getElementById('status-msg').textContent = msg;
+  setTimeout(() => { document.getElementById('status-msg').textContent = ''; }, 4000);
+}
+
+/* ════════════════ SKILLS & PROGRESS DASHBOARDS ════════════════ */
+function renderSkills() {
+  const panel = document.getElementById('panel-skills');
+  panel.innerHTML = '<div class="card"><h2>Skill mastery</h2><p class="muted small">Mastery combines accuracy and practice volume. Target every bar above 80% — that is "journal-ready" for that move.</p>' +
+    Object.entries(SKILLS).map(([k, v]) => {
+      const m = skillMastery(k);
+      const a = S.skills[k]?.attempts || 0;
+      return `<div class="skill-row">
+        <div class="skill-head"><span>${v.icon} ${esc(v.name)}</span><span class="muted">${m}% · ${a} drills</span></div>
+        <div class="progress-track" role="progressbar" aria-valuenow="${m}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(v.name)} mastery ${m}%"><div class="progress-fill" style="width:${m}%"></div></div>
+        <div class="actions" style="margin-top:8px"><button class="btn btn-ghost" style="padding:8px 16px" onclick="switchTab('today');startSession('${k}')">Practice this skill</button></div>
+      </div>`;
+    }).join('') + '</div>';
+}
+
+function renderProgress() {
+  const panel = document.getElementById('panel-progress');
+  const totalDrills = Object.values(S.drillStats).reduce((a, s) => a + s.attempts, 0);
+  const recent = S.history.slice(-14);
+  const trendBars = recent.map(h =>
+    `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
+       <div style="width:70%;max-width:26px;height:${Math.max(h.avgScore / 5 * 70, 4)}px;background:var(--accent-cyan);border-radius:3px" title="${h.date}: ${h.avgScore}/5"></div>
+       <span class="small muted" style="font-size:.6rem">${h.date.slice(5)}</span>
+     </div>`).join('');
+  const cats = Object.keys(CATS).map(c => {
+    const p = S.profile[c] || { seen: 0, missed: 0 };
+    const rate = p.seen ? Math.round((1 - p.missed / p.seen) * 100) : null;
+    return { c, p, rate };
+  }).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
+  panel.innerHTML = `
+    <div class="card">
+      <h2>Overview</h2>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="num">🔥 ${S.streak}</div><div class="lbl">day streak</div></div>
+        <div class="stat-box"><div class="num">${totalDrills}</div><div class="lbl">total drills</div></div>
+        <div class="stat-box"><div class="num">${S.history.length}</div><div class="lbl">sessions</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Session scores — last 14</h2>
+      ${recent.length ? `<div style="display:flex;align-items:flex-end;gap:4px;height:95px">${trendBars}</div>` : '<p class="muted">Complete your first session to see the trend.</p>'}
+    </div>
+    <div class="card">
+      <h2>Your error profile</h2>
+      <p class="muted small">Sorted weakest first — these are exactly what your next sessions will drill hardest.</p>
+      <table class="cat-table">
+        <thead><tr><th scope="col">Pattern</th><th scope="col">Accuracy</th><th scope="col">Seen</th></tr></thead>
+        <tbody>${cats.map(({ c, p, rate }) =>
+          `<tr><td>${esc(CATS[c])}</td><td>${rate === null ? '<span class="muted">—</span>' : (rate < 60 ? '🔴' : rate < 85 ? '🟡' : '🟢') + ' ' + rate + '%'}</td><td class="muted">${p.seen}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+/* ════════════════ SUPABASE SYNC ════════════════ */
+let supabase = null;
+try { supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (e) { /* placeholder creds */ }
+
+function showSyncStatus(state, msg = '') {
+  const el = document.getElementById('sync-status');
+  if (!el) return;
+  const states = { loading: '🔄 Loading…', synced: '✅ Synced', error: `⚠️ ${msg}`, offline: '📵 Local only' };
+  el.textContent = states[state] || state;
+  el.className = `sync-status sync-${state}`;
+}
+
+async function loadData() {
+  try {
+    if (!supabase || SUPABASE_URL.startsWith('YOUR_')) {
+      const local = localStorage.getItem('gym_state');
+      if (local) S = { ...S, ...JSON.parse(local) };
+      showSyncStatus('offline');
+      return;
+    }
+    const { data, error } = await supabase.from(TABLE).select('data').eq('id', 1).single();
+    if (error) { showSyncStatus('error', error.message); return; }
+    if (data?.data && Object.keys(data.data).length) S = { ...S, ...data.data };
+    showSyncStatus('synced');
+  } catch (e) {
+    showSyncStatus('error', e.message);
+  }
+}
+
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveData, 800);
+}
+async function saveData() {
+  localStorage.setItem('gym_state', JSON.stringify(S)); // local backup always
+  if (!supabase || SUPABASE_URL.startsWith('YOUR_')) { showSyncStatus('offline'); return; }
+  const { error } = await supabase.from(TABLE).upsert({ id: 1, data: S });
+  if (error) showSyncStatus('error', error.message);
+  else showSyncStatus('synced');
+}
+
+/* ════════════════ INIT ════════════════ */
+(async function init() {
+  await loadData();
+  updateStreakBadge();
+  document.getElementById('session-len').value = String(S.sessionLen);
+  if (localStorage.getItem('anthropic_key')) document.getElementById('api-key-input').placeholder = '••••••••  (key saved)';
+  const m = localStorage.getItem('anthropic_model');
+  if (m) document.getElementById('api-model-select').value = m;
+  renderToday();
+})();
+</script>
+</body>
+</html>
