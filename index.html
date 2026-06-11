@@ -248,8 +248,29 @@ table.cat-table th { color: var(--text-secondary); font-weight: 600; }
 </head>
 <body>
 
+<script>
+/* Early error trap — if ANY later script fails (even a parse error),
+   the cause is shown on screen instead of a silent stuck "Loading…". */
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('boot-error');
+  if (!el) return;
+  el.style.display = 'block';
+  el.textContent = '⚠️ JavaScript error: ' + (e.message || 'unknown') +
+    (e.lineno ? ' (line ' + e.lineno + ')' : '') +
+    (e.target && e.target.src ? ' — failed to load: ' + e.target.src : '');
+}, true);
+window.addEventListener('unhandledrejection', function (e) {
+  var el = document.getElementById('boot-error');
+  if (!el) return;
+  el.style.display = 'block';
+  el.textContent = '⚠️ Unhandled error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason);
+});
+</script>
+
+<div id="boot-error" role="alert" style="display:none;background:#7f1d1d;color:#fff;padding:12px 20px;font-size:.9rem"></div>
+
 <header class="app-header">
-  <h1 class="app-title">Research Writing <span class="accent">Gym</span></h1>
+  <h1 class="app-title">Research Writing <span class="accent">Gym</span> <span class="small muted" style="font-weight:400">v1.1</span></h1>
   <div class="header-meta">
     <span class="streak-badge" id="streak-badge" aria-label="Current daily streak">🔥 0-day streak</span>
     <span id="sync-status" class="sync-status" aria-live="polite">🔄 Loading…</span>
@@ -264,6 +285,12 @@ table.cat-table th { color: var(--text-secondary); font-weight: 600; }
 </nav>
 
 <main>
+  <noscript>
+    <div class="card" style="border-color:#fbbf24">
+      <h2>⚠️ JavaScript is not running</h2>
+      <p>This app cannot run inside a file preview. Open <strong>index.html</strong> in Chrome or Safari (double-click the file), or visit the deployed GitHub Pages URL.</p>
+    </div>
+  </noscript>
   <div aria-live="polite" aria-atomic="true" id="status-msg" class="small muted"></div>
 
   <section id="panel-today" role="tabpanel" aria-labelledby="tab-today"></section>
@@ -1069,13 +1096,21 @@ async function saveData() {
 
 /* ════════════════ INIT ════════════════ */
 (async function init() {
-  await loadData();
-  updateStreakBadge();
-  document.getElementById('session-len').value = String(S.sessionLen);
-  if (localStorage.getItem('anthropic_key')) document.getElementById('api-key-input').placeholder = '••••••••  (key saved)';
-  const m = localStorage.getItem('anthropic_model');
-  if (m) document.getElementById('api-model-select').value = m;
-  renderToday();
+  try {
+    await loadData();
+    updateStreakBadge();
+    document.getElementById('session-len').value = String(S.sessionLen);
+    try { // localStorage can throw under strict Safari privacy settings
+      if (localStorage.getItem('anthropic_key')) document.getElementById('api-key-input').placeholder = '••••••••  (key saved)';
+      const m = localStorage.getItem('anthropic_model');
+      if (m) document.getElementById('api-model-select').value = m;
+    } catch (e) { /* run without saved settings */ }
+    renderToday();
+  } catch (e) {
+    showSyncStatus('error', e.message);
+    const el = document.getElementById('boot-error');
+    if (el) { el.style.display = 'block'; el.textContent = '⚠️ Startup error: ' + e.message; }
+  }
 })();
 </script>
 </body>
